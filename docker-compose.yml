@@ -4,7 +4,7 @@ services:
     command: -c /etc/chirpstack
     restart: unless-stopped
     volumes:
-      - ./configuration/chirpstack:/etc/chirpstack
+      - /opt/stacks/chirpstack/configuration/chirpstack:/etc/chirpstack
     depends_on:
       - postgres
       - mosquitto
@@ -22,7 +22,7 @@ services:
     ports:
       - "1700:1700/udp"
     volumes:
-      - ./configuration/chirpstack-gateway-bridge:/etc/chirpstack-gateway-bridge
+      - /opt/stacks/chirpstack/configuration/chirpstack-gateway-bridge:/etc/chirpstack-gateway-bridge
     environment:
       - INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE=eu433/gateway/{{ .GatewayID }}/event/{{ .EventType }}
       - INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE=eu433/gateway/{{ .GatewayID }}/state/{{ .StateType }}
@@ -37,7 +37,7 @@ services:
     ports:
       - "3001:3001"
     volumes:
-      - ./configuration/chirpstack-gateway-bridge:/etc/chirpstack-gateway-bridge
+      - /opt/stacks/chirpstack/configuration/chirpstack-gateway-bridge:/etc/chirpstack-gateway-bridge
     depends_on:
       - mosquitto
 
@@ -54,7 +54,7 @@ services:
     image: postgres:14-alpine
     restart: unless-stopped
     volumes:
-      - ./configuration/postgresql/initdb:/docker-entrypoint-initdb.d
+      - /opt/stacks/chirpstack/configuration/postgresql/initdb:/docker-entrypoint-initdb.d
       - postgresqldata:/var/lib/postgresql/data
     environment:
       - POSTGRES_USER=chirpstack
@@ -74,7 +74,7 @@ services:
     ports:
       - "1883:1883"
     volumes: 
-      - ./configuration/mosquitto/config/:/mosquitto/config/
+      - /opt/stacks/chirpstack/configuration/mosquitto/config/:/mosquitto/config/
 
 volumes:
   postgresqldata:
