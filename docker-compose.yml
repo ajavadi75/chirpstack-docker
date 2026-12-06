@@ -1,45 +1,49 @@
 services:
   chirpstack:
-    image: chirpstack/chirpstack:4
+    image: ghcr.io/ajavadi75/chirpstack-docker/server:eu433
+    pull_policy: always
     command: -c /etc/chirpstack
     restart: unless-stopped
-    volumes:
-      - /opt/stacks/chirpstack/configuration/chirpstack:/etc/chirpstack
     depends_on:
-      - postgres
-      - mosquitto
-      - redis
+      postgres-init:
+        condition: service_completed_successfully
+      mosquitto:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
-      - MQTT_BROKER_HOST=mosquitto
-      - REDIS_HOST=redis
-      - POSTGRESQL_HOST=postgres
+      MQTT_BROKER_HOST: mosquitto
+      REDIS_HOST: redis
+      POSTGRESQL_HOST: postgres
+      CHIRPSTACK_API_SECRET: ${CHIRPSTACK_API_SECRET:?Set CHIRPSTACK_API_SECRET in Portainer}
     ports:
       - "8081:8080"
 
   chirpstack-gateway-bridge:
-    image: chirpstack/chirpstack-gateway-bridge:4
+    image: ghcr.io/ajavadi75/chirpstack-docker/gateway:eu433
+    pull_policy: always
     restart: unless-stopped
+    command: -c /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml
     ports:
       - "1700:1700/udp"
-    volumes:
-      - /opt/stacks/chirpstack/configuration/chirpstack-gateway-bridge:/etc/chirpstack-gateway-bridge
     environment:
-      - INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE=eu433/gateway/{{ .GatewayID }}/event/{{ .EventType }}
-      - INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE=eu433/gateway/{{ .GatewayID }}/state/{{ .StateType }}
-      - INTEGRATION__MQTT__COMMAND_TOPIC_TEMPLATE=eu433/gateway/{{ .GatewayID }}/command/#
+      INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE: "eu433/gateway/{{ .GatewayID }}/event/{{ .EventType }}"
+      INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: "eu433/gateway/{{ .GatewayID }}/state/{{ .StateType }}"
+      INTEGRATION__MQTT__COMMAND_TOPIC_TEMPLATE: "eu433/gateway/{{ .GatewayID }}/command/#"
     depends_on:
-      - mosquitto
-  
+      mosquitto:
+        condition: service_healthy
+
   chirpstack-gateway-bridge-basicstation:
-    image: chirpstack/chirpstack-gateway-bridge:4
+    image: ghcr.io/ajavadi75/chirpstack-docker/gateway:eu433
+    pull_policy: always
     restart: unless-stopped
     command: -c /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge-basicstation-eu433.toml
     ports:
       - "3001:3001"
-    volumes:
-      - /opt/stacks/chirpstack/configuration/chirpstack-gateway-bridge:/etc/chirpstack-gateway-bridge
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
 
   chirpstack-rest-api:
     image: chirpstack/chirpstack-rest-api:4
@@ -48,18 +52,35 @@ services:
     ports:
       - "8090:8090"
     depends_on:
-      - chirpstack
+      chirpstack:
+        condition: service_started
 
   postgres:
     image: postgres:14-alpine
     restart: unless-stopped
     volumes:
-      - /opt/stacks/chirpstack/configuration/postgresql/initdb:/docker-entrypoint-initdb.d
       - postgresqldata:/var/lib/postgresql/data
     environment:
-      - POSTGRES_USER=chirpstack
-      - POSTGRES_PASSWORD=chirpstack
-      - POSTGRES_DB=chirpstack
+      POSTGRES_USER: chirpstack
+      POSTGRES_PASSWORD: chirpstack
+      POSTGRES_DB: chirpstack
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U chirpstack -d chirpstack"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  postgres-init:
+    image: postgres:14-alpine
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: chirpstack
+    entrypoint: ["psql"]
+    command: ["-h", "postgres", "-U", "chirpstack", "-d", "chirpstack", "-v", "ON_ERROR_STOP=1", "-c", "CREATE EXTENSION IF NOT EXISTS pg_trgm;"]
 
   redis:
     image: redis:7-alpine
@@ -67,14 +88,23 @@ services:
     command: redis-server --save 300 1 --save 60 100 --appendonly no
     volumes:
       - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: ghcr.io/ajavadi75/chirpstack-docker/mqtt:eu433
+    pull_policy: always
     restart: unless-stopped
     ports:
       - "1883:1883"
-    volumes: 
-      - /opt/stacks/chirpstack/configuration/mosquitto/config/:/mosquitto/config/
+    healthcheck:
+      test: ["CMD", "mosquitto_pub", "-h", "127.0.0.1", "-t", "healthcheck", "-m", "ok"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
 volumes:
   postgresqldata:
