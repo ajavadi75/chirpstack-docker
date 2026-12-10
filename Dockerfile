@@ -1,3 +1,4 @@
+
 # ChirpStack Server
 FROM chirpstack/chirpstack:4.20.2 AS server
 
@@ -18,9 +19,22 @@ USER nobody:nogroup
 # ChirpStack Gateway Bridge
 FROM chirpstack/chirpstack-gateway-bridge:4 AS gateway
 
-COPY --chmod=644 configuration/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml
+USER root
 
-COPY --chmod=644 configuration/chirpstack-gateway-bridge/chirpstack-gateway-bridge-basicstation-eu433.toml /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge-basicstation-eu433.toml
+RUN mkdir -p /etc/chirpstack-gateway-bridge
+
+COPY configuration/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml
+
+COPY configuration/chirpstack-gateway-bridge/chirpstack-gateway-bridge-basicstation-eu433.toml /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge-basicstation-eu433.toml
+
+RUN chown -R root:root /etc/chirpstack-gateway-bridge && \
+    chmod 755 /etc/chirpstack-gateway-bridge && \
+    chmod 644 /etc/chirpstack-gateway-bridge/*.toml
+
+USER nobody:nogroup
+
+RUN test -r /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml && \
+    test -r /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge-basicstation-eu433.toml
 
 
 # MQTT Broker
