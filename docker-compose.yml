@@ -1,6 +1,6 @@
 services:
   chirpstack:
-    image: ghcr.io/ajavadi75/chirpstack-docker/server:eu433
+    image: ${CHIRPSTACK_IMAGE_PREFIX:-localhost/${COMPOSE_PROJECT_NAME}}/server:${CHIRPSTACK_IMAGE_TAG:-latest}
     pull_policy: always
     command: -c /etc/chirpstack
     restart: unless-stopped
@@ -15,32 +15,34 @@ services:
       MQTT_BROKER_HOST: mosquitto
       REDIS_HOST: redis
       POSTGRESQL_HOST: postgres
-      CHIRPSTACK_API_SECRET: ${CHIRPSTACK_API_SECRET:?Set CHIRPSTACK_API_SECRET in Portainer}
+      GATEWAY_BRIDGE_REGION: ${GATEWAY_BRIDGE_REGION:-eu868}
+      CHIRPSTACK_API_SECRET: ${CHIRPSTACK_API_SECRET:-you-must-replace-this}
     ports:
-      - "8081:8080"
+      - "${CHIRPSTACK_HTTP_PORT:-127.0.0.1:8080}:8080"
 
   chirpstack-gateway-bridge:
-    image: ghcr.io/ajavadi75/chirpstack-docker/gateway:eu433
+    image: ${CHIRPSTACK_IMAGE_PREFIX:-localhost/${COMPOSE_PROJECT_NAME}}/gateway:${CHIRPSTACK_IMAGE_TAG:-latest}
     pull_policy: always
     restart: unless-stopped
     command: -c /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml
     ports:
-      - "1700:1700/udp"
+      - "${GATEWAY_UDP_PORT:-127.0.0.1:1700}:1700/udp"
     environment:
-      INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE: "eu433/gateway/{{ .GatewayID }}/event/{{ .EventType }}"
-      INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: "eu433/gateway/{{ .GatewayID }}/state/{{ .StateType }}"
-      INTEGRATION__MQTT__COMMAND_TOPIC_TEMPLATE: "eu433/gateway/{{ .GatewayID }}/command/#"
+      INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE: "${GATEWAY_BRIDGE_REGION:-eu868}/gateway/{{ .GatewayID }}/event/{{ .EventType }}"
+      INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: "${GATEWAY_BRIDGE_REGION:-eu868}/gateway/{{ .GatewayID }}/state/{{ .StateType }}"
+      INTEGRATION__MQTT__COMMAND_TOPIC_TEMPLATE: "${GATEWAY_BRIDGE_REGION:-eu868}/gateway/{{ .GatewayID }}/command/#"
     depends_on:
       mosquitto:
         condition: service_healthy
 
   chirpstack-gateway-bridge-basicstation:
-    image: ghcr.io/ajavadi75/chirpstack-docker/gateway:eu433
+    scale: ${BASICS_STATION_REPLICAS:-1}
+    image: ${CHIRPSTACK_IMAGE_PREFIX:-localhost/${COMPOSE_PROJECT_NAME}}/gateway:${CHIRPSTACK_IMAGE_TAG:-latest}
     pull_policy: always
     restart: unless-stopped
-    command: -c /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge-basicstation-eu433.toml
+    command: -c /etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge-basicstation-${GATEWAY_BRIDGE_REGION:-eu868}.toml
     ports:
-      - "3001:3001"
+      - "${BASICS_STATION_PORT:-127.0.0.1:3001}:3001"
     depends_on:
       mosquitto:
         condition: service_healthy
@@ -50,7 +52,7 @@ services:
     restart: unless-stopped
     command: --server chirpstack:8080 --bind 0.0.0.0:8090 --insecure
     ports:
-      - "8090:8090"
+      - "${REST_API_PORT:-127.0.0.1:8090}:8090"
     depends_on:
       chirpstack:
         condition: service_started
@@ -95,11 +97,11 @@ services:
       retries: 20
 
   mosquitto:
-    image: ghcr.io/ajavadi75/chirpstack-docker/mqtt:eu433
+    image: ${CHIRPSTACK_IMAGE_PREFIX:-localhost/${COMPOSE_PROJECT_NAME}}/mqtt:${CHIRPSTACK_IMAGE_TAG:-latest}
     pull_policy: always
     restart: unless-stopped
     ports:
-      - "1883:1883"
+      - "${MQTT_PORT:-127.0.0.1:1883}:1883"
     healthcheck:
       test: ["CMD", "mosquitto_pub", "-h", "127.0.0.1", "-t", "healthcheck", "-m", "ok"]
       interval: 5s

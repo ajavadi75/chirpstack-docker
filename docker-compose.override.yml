@@ -1,0 +1,25 @@
+# Docker Compose loads this file automatically for a local checkout.
+# Portainer uses docker-compose.yml explicitly and pulls prebuilt images.
+services:
+  chirpstack:
+    image: localhost/${COMPOSE_PROJECT_NAME}/server:local
+    pull_policy: build
+    build:
+      context: .
+      target: server
+
+  chirpstack-gateway-bridge: &gateway
+    image: localhost/${COMPOSE_PROJECT_NAME}/gateway:local
+    pull_policy: build
+    build:
+      context: .
+      target: gateway
+
+  chirpstack-gateway-bridge-basicstation: *gateway
+
+  mosquitto:
+    image: localhost/${COMPOSE_PROJECT_NAME}/mqtt:local
+    pull_policy: build
+    build:
+      context: .
+      target: mqtt

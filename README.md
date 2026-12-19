@@ -1,96 +1,117 @@
-# ChirpStack Docker example
+# ChirpStack with Docker Compose
 
-This repository contains a skeleton to setup the [ChirpStack](https://www.chirpstack.io)
-open-source LoRaWAN Network Server (v4) using [Docker Compose](https://docs.docker.com/compose/).
+Run [ChirpStack v4](https://www.chirpstack.io/) with PostgreSQL, Redis,
+Mosquitto, the REST API and two Gateway Bridge instances. The server and
+bridges use the same region. The images include the configuration files,
+so the Docker host needs no configuration bind mounts.
 
-**Note:** Please use this `docker-compose.yml` file as a starting point for testing
-but keep in mind that for production usage it might need modifications. 
+## Quick start
 
-## Directory layout
+From a checkout with Docker and the Docker Compose plugin installed, run
 
-* `docker-compose.yml`: the docker-compose file containing the services
-* `configuration/chirpstack`: directory containing the ChirpStack configuration files
-* `configuration/chirpstack-gateway-bridge`: directory containing the ChirpStack Gateway Bridge configuration
-* `configuration/mosquitto`: directory containing the Mosquitto (MQTT broker) configuration
-* `configuration/postgresql/initdb/`: directory containing PostgreSQL initialization scripts
-
-## Configuration
-
-This setup is pre-configured for all regions. You can either connect a ChirpStack Gateway Bridge
-instance (v3.14.0+) to the MQTT broker (port 1883) or connect a Semtech UDP Packet Forwarder.
-Please note that:
-
-* You must prefix the MQTT topic with the region.
-  Please see the region configuration files in the `configuration/chirpstack` for a list
-  of topic prefixes (e.g. eu868, us915_0, au915_0, as923_2, ...).
-* The protobuf marshaler is configured.
-
-This setup also comes with two instances of the ChirpStack Gateway Bridge. One
-is configured to handle the Semtech UDP Packet Forwarder data (port 1700), the
-other is configured to handle the Basics Station protocol (port 3001). Both
-instances are by default configured for EU868 (using the `eu868` MQTT topic
-prefix).
-
-### Reconfigure regions
-
-ChirpStack has at least one configuration of each region enabled. You will find
-the list of `enabled_regions` in `configuration/chirpstack/chirpstack.toml`.
-Each entry in `enabled_regions` refers to the `id` that can be found in the
-`region_XXX.toml` file. This `region_XXX.toml` also contains a `topic_prefix`
-configuration which you need to configure the ChirpStack Gateway Bridge
-UDP instance (see below).
-
-#### ChirpStack Gateway Bridge (UDP)
-
-Within the `docker-compose.yml` file, you must replace the `eu868` prefix in the
-`INTEGRATION__..._TOPIC_TEMPLATE` configuration with the MQTT `topic_prefix` of
-the region you would like to use (e.g. `us915_0`, `au915_0`, `in865`, ...).
-
-#### ChirpStack Gateway Bridge (Basics Station)
-
-Within the `docker-compose.yml` file, you must update the configuration file
-that the ChirpStack Gateway Bridge instance must used. The default is
-`chirpstack-gateway-bridge-basicstation-eu868.toml`. For available
-configuration files, please see the `configuration/chirpstack-gateway-bridge`
-directory.
-
-# Data persistence
-
-PostgreSQL and Redis data is persisted in Docker volumes, see the `docker-compose.yml`
-`volumes` definition.
-
-## Requirements
-
-Before using this `docker-compose.yml` file, make sure you have [Docker](https://www.docker.com/community-edition)
-installed.
-
-## Importing device repository
-
-To import the [chirpstack-device-profiles](https://github.com/chirpstack/chirpstack-device-profiles)
-repository (optional step), run the following command:
-
-```bash
-make import-device-profiles
+```sh
+docker compose up -d
+docker compose ps -a
 ```
 
-This will clone the `chirpstack-device-profiles` repository and execute the import command of ChirpStack.
-Please note that for this step you need to have the `make` command installed.
+Open [ChirpStack](http://127.0.0.1:8080/) or the [REST API UI](http://127.0.0.1:8090/).
+The first start builds the images locally. No GitHub account or private
+registry is required. The `postgres-init` container installs `pg_trgm` and
+exits with code 0 on success. The other seven services keep running.
 
-## Usage
+The defaults are for local testing. The example uses a public API secret,
+example database credentials and an MQTT broker that allows anonymous
+clients. Keep the listeners private. Before connecting external devices,
+set a unique secret, change the default admin password, and restrict access
+to the listeners. Use MQTT authentication and TLS for untrusted networks.
 
-To start the ChirpStack simply run:
+## Configure a deployment
 
-```bash
-$ docker compose up
+Copy [`.env.example`](.env.example) to `.env` next to `docker-compose.yml`
+or supply the variables in the shell or your stack manager. Keep `.env`
+private. Run `docker compose up -d` again to apply changes.
+
+| Variable | Local default | Purpose |
+| --- | --- | --- |
+| `GATEWAY_BRIDGE_REGION` | `eu868` | ChirpStack region, UDP MQTT prefix and Basics Station config |
+| `BASICS_STATION_REPLICAS` | `1` | Set to `0` for UDP only |
+| `CHIRPSTACK_HTTP_PORT` | `127.0.0.1:8080` | Web UI and gRPC |
+| `REST_API_PORT` | `127.0.0.1:8090` | REST API and its UI |
+| `GATEWAY_UDP_PORT` | `127.0.0.1:1700` | Semtech UDP Packet Forwarder |
+| `BASICS_STATION_PORT` | `127.0.0.1:3001` | Basics Station |
+| `MQTT_PORT` | `127.0.0.1:1883` | Mosquitto |
+| `CHIRPSTACK_API_SECRET` | `you-must-replace-this` | Signing secret for login and API tokens |
+| `CHIRPSTACK_IMAGE_PREFIX` | Local build | Registry and repository path without a trailing slash, for prebuilt images |
+| `CHIRPSTACK_IMAGE_TAG` | `latest` for prebuilt images | Shared tag for `server`, `gateway` and `mqtt` |
+
+Port settings accept `IP:port` or a bare port. A bare port publishes on all
+host interfaces. The internal service ports stay fixed. For example, to
+accept UDP from a gateway on your LAN, replace the example IP with the
+Docker host's LAN address.
+
+```dotenv
+GATEWAY_BRIDGE_REGION=us915_0
+GATEWAY_UDP_PORT=192.168.1.10:1700
 ```
 
-After all the components have been initialized and started, you should be able
-to open http://localhost:8080/ in your browser.
+Generate a secret once with `openssl rand -base64 32` and store it as
+`CHIRPSTACK_API_SECRET`. Reuse it across updates. Changing it invalidates
+existing login and API tokens. Avoid sharing rendered Compose output or
+putting private values in files copied into the images.
 
-##
+### Regions
 
-The example includes the [ChirpStack REST API](https://github.com/chirpstack/chirpstack-rest-api).
-You should be able to access the UI by opening http://localhost:8090 in your browser.
+Select one of the 39 [region IDs](configuration/chirpstack) by removing
+`region_` and `.toml` from the filename. For example, `region_au915_1.toml`
+uses `au915_1`. The selection applies at runtime. Changing the region does
+not require a different image tag.
 
-**Note:** It is recommended to use the [gRPC](https://www.chirpstack.io/docs/chirpstack/api/grpc.html)
-interface over the [REST](https://www.chirpstack.io/docs/chirpstack/api/rest.html) interface.
+There are 37 [Basics Station configurations](configuration/chirpstack-gateway-bridge).
+For `cn779` or `ism2400`, use the UDP bridge only. For example, set
+
+```dotenv
+GATEWAY_BRIDGE_REGION=cn779
+BASICS_STATION_REPLICAS=0
+```
+
+## Prebuilt images and Portainer
+
+A normal `docker compose up` automatically loads
+[`docker-compose.override.yml`](docker-compose.override.yml) for local builds.
+For registry images, select [`docker-compose.yml`](docker-compose.yml)
+explicitly. This mode does not build on the deployment host.
+
+1. Publish all three images. The [GitHub Actions workflow](.github/workflows/build-images.yml)
+   uses the current repository's lowercase path on GHCR and builds for
+   Linux amd64 and arm64. Pushes to `master` and manual runs publish
+   `latest` and `sha-<full-commit-id>` tags. Fork owners may need to enable
+   Actions and grant the deployment host read access to private packages.
+2. In Portainer, deploy from the Git repository using `docker-compose.yml`
+   as the Compose path. Leave the local override out of the additional paths.
+3. In **Environment variables**, set `CHIRPSTACK_IMAGE_PREFIX` to a path
+   such as `ghcr.io/owner/repository` and `CHIRPSTACK_IMAGE_TAG` to a
+   published commit tag. Set the secret, region and host ports for your
+   environment. The prefix and tag resolve to `<prefix>/server:<tag>`,
+   `<prefix>/gateway:<tag>` and `<prefix>/mqtt:<tag>`.
+4. Deploy and check the container states. For an existing installation,
+   keep the stack name, data volumes and signing secret. Retain the previous
+   image tag in case you need to roll back.
+
+To use the same registry mode from the CLI with variables in `.env`, run
+
+```sh
+docker compose -f docker-compose.yml config --quiet
+docker compose -f docker-compose.yml up -d
+```
+
+## Maintenance
+
+- PostgreSQL uses `postgresqldata` and Redis uses `redisdata`. Compose
+  prefixes both with the project name. Back up your data before upgrades.
+  `docker compose down` retains named volumes. Adding `-v` removes them.
+- To import [device profiles](https://github.com/chirpstack/chirpstack-device-profiles)
+  locally, install Make and run `make import-device-profiles`.
+- After changing packaged configuration, run `docker compose up -d --build`
+  locally or publish a new image tag for registry deployments.
+- To validate both Compose modes and all region mappings without starting
+  containers, run `python3 tests/check-compose.py` with Python 3.11 or later.

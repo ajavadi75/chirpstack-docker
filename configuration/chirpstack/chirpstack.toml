@@ -13,7 +13,7 @@ cluster = false
 
 [network]
 net_id = "000000"
-enabled_regions = ["eu433"]
+enabled_regions = ["$GATEWAY_BRIDGE_REGION"]
 
 [api]
 bind = "0.0.0.0:8080"

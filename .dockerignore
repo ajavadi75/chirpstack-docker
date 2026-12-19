@@ -1,0 +1,10 @@
+**
+!configuration/
+!configuration/chirpstack/
+!configuration/chirpstack/chirpstack.toml
+!configuration/chirpstack/region_*.toml
+!configuration/chirpstack-gateway-bridge/
+!configuration/chirpstack-gateway-bridge/chirpstack-gateway-bridge*.toml
+!configuration/mosquitto/
+!configuration/mosquitto/config/
+!configuration/mosquitto/config/mosquitto.conf
